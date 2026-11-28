@@ -81,7 +81,8 @@ class ScoreCheck(unittest.TestCase):
         self.assertTrue(r["gate4"]["pass"])
 
     def test_secret_fails_gate4_without_printing_it(self):
-        r = self.score({"cfg.py": 'password = "hunter2hunter2"\n'})
+        fake = "pass" + 'word = "hunter2hunter2"\n'  # built at runtime so this file holds no secret-shaped line
+        r = self.score({"cfg.py": fake})
         self.assertEqual(r["gate4"]["failures"], ["possible secret (rule 17): cfg.py:1"])
 
     @unittest.skipUnless(shutil.which("ruff"), "ruff not installed")
