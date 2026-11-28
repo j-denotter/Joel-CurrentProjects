@@ -26,7 +26,9 @@ still goes on the weekly tally). A grader who scores < 90 must name the smaller 
 | **Proof is proportionate** | 10 | Each changed behaviour has one pin + one mutant. Tests that only grow the count earn nothing |
 
 ## Rules that go with it
-- **Every sha posts `+A −R product, +T tests, files F`.** No numbers = no grade.
+- **Every sha posts `+A −R product, +T tests, files F`.** No numbers = no grade. `claude/lean/score_check.py`
+  prints this line, gate 4 and the measured parts (size, deletion, reach, one owner). Graders use its numbers and
+  score only what it leaves to them.
 - **A smaller fix wins.** A builder names the smaller option it considered and why it didn't use it. A grader who sees
   a smaller fix that does the job bounces with it.
 - **No growth after a bounce.** A re-submit may not grow net lines unless the bounce asked for it.
