@@ -40,7 +40,7 @@ does the job.
 ## Keep the repo for source
 
 15. **Commit source and its docs only.** Generated output (CSV, XLSX, JSON dumps, reports, run state, evidence, logs)
-    goes in a gitignored folder or outside the repo.
+    goes in a gitignored folder or outside the repo. A repo lists any other source type it needs in `.lean-source`.
 16. **Probes and experiments go in `scratch/` (gitignored)** and are deleted when they have answered their question.
     What they learned goes into the spec, or a `FOLD:` line for Simpro and Acumatica facts.
 17. **No secrets, ever.** Config that needs them gets a `*.example` file with placeholders.
@@ -55,3 +55,10 @@ does the job.
 21. **Name what looks dead.** If you think code is unused but can't prove it, say so in your report. Keeping it
     in silence is not the safe choice.
 22. **When unsure, stop and ask** up the decision ladder. Don't guess at payroll or money logic. [J]
+
+## How these rules change
+
+23. **Change rules by principle, not by incident.** When something slips through, first ask whether an existing rule
+    covers it. If one does, fix how that rule is checked, not this list. Add a rule only when the incident shows a
+    missing principle. Every automated check names the rule it enforces, and no check exists without one. This list
+    stays at 23 rules: adding one means merging or removing another, with Joel's yes.

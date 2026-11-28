@@ -67,19 +67,27 @@ class ScoreCheck(unittest.TestCase):
         r = self.score({"a.py": None, "b.py": "class Order:\n    pass\n"})
         self.assertEqual(r["reach"]["new"]["class"], [])
 
-    def test_committed_output_and_probes_fail_gate4(self):
-        r = self.score({"out.csv": "a,b\n", "probe_api.py": "print(1)\n", "run_state.json": "{}"})
+    def test_anything_not_source_fails_gate4(self):
+        r = self.score({"out.csv": "a,b\n", "scratch/try.py": "x = 1\n", "run_state.json": "{}", "a.pyc": "x"})
         self.assertFalse(r["gate4"]["pass"])
-        self.assertEqual(len(r["gate4"]["failures"]), 3)
+        self.assertEqual(len(r["gate4"]["failures"]), 4)
+
+    def test_config_docs_and_assets_are_source(self):
+        r = self.score({"pyproject.toml": "[x]\n", "package.json": "{}", "public/logo.png": "x", "README.md": "x"})
+        self.assertTrue(r["gate4"]["pass"])
+
+    def test_repo_declares_its_own_source(self):
+        r = self.score({".lean-source": "# fixtures\ntests/fixtures/*\n", "tests/fixtures/po.json": "{}"})
+        self.assertTrue(r["gate4"]["pass"])
 
     def test_secret_fails_gate4_without_printing_it(self):
         r = self.score({"cfg.py": 'password = "hunter2hunter2"\n'})
-        self.assertEqual(r["gate4"]["failures"], ["possible secret: cfg.py:1"])
+        self.assertEqual(r["gate4"]["failures"], ["possible secret (rule 17): cfg.py:1"])
 
     @unittest.skipUnless(shutil.which("ruff"), "ruff not installed")
     def test_swallowed_error_is_a_new_habit(self):
         r = self.score({"risky.py": "def f(g):\n    try:\n        return g()\n    except Exception:\n        pass\n"})
-        self.assertIn("risky.py: S110", r["habits"])
+        self.assertIn("risky.py: S110 (rule 11)", r["habits"])
 
     def test_tests_do_not_count_as_product(self):
         r = self.score({"tests/test_app.py": "def test_x():\n    assert True\n"})

@@ -8,13 +8,14 @@ included (gitignored files left out); the repo's index is not touched. Exit 1 wh
 can block the change.
 
 Measured: net product lines after the formatter (ruff format, prettier), deletion credit, reach (files with added
-lines, new classes, tables, columns, switches, modules), copies of existing code, and gate 4 (generated files, probes,
+lines, new classes, tables, columns, switches, modules), copies of existing code, and gate 4 (files that are not source,
 secrets, new dead code via vulture). Left to the grader: gates 1-3, root cause, plain to read, proof, and the
 root-cause reach exception. A tool that is not installed is reported as "not measured", never guessed.
 """
 
 import argparse
 import difflib
+import fnmatch
 import hashlib
 import io
 import json
@@ -32,9 +33,14 @@ CODE = {".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".ps1", ".css", ".h
 PRETTIER = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".css", ".html"}
 TEST = re.compile(r"(^|/)(tests?|__tests__|e2e)/|(^|/)test_[^/]*$|_test\.\w+$|\.(test|spec)\.\w+$")
 SKIP = re.compile(r"(^|/)(node_modules|dist|build|vendor)/|\.min\.\w+$")
-GENERATED = {".pyc", ".pyo", ".csv", ".xlsx", ".xls", ".docx", ".jsonl", ".log", ".db", ".sqlite", ".zip"}
-JSON_OK = re.compile(r"(^|/)(package(-lock)?|tsconfig[^/]*|jsconfig|manifest|[^/]*\.schema)\.json$")
-PROBE = re.compile(r"(^|/)(scratch|evidence|__pycache__)/|(^|/)probe_[^/]*$|_(state|results?|dump)\.json$")
+# Rule 15 is an allow-list: a new file must be one of these, or match a glob in the repo's .lean-source file.
+SOURCE_EXT = CODE | {".md", ".toml", ".cfg", ".ini", ".yml", ".yaml", ".example"}
+SOURCE_NAME = re.compile(
+    r"(^|/)(\.gitignore|\.gitattributes|\.editorconfig|\.lean-source|Dockerfile|Makefile|LICENSE|Caddyfile"
+    r"|requirements[^/]*\.txt|package(-lock)?\.json|tsconfig[^/]*\.json|jsconfig\.json|manifest\.json|[^/]*\.schema\.json)$"
+)
+ASSET = re.compile(r"(^|/)(public|assets|static|icons|images?|img)/(.+/)?[^/]+\.(svg|png|jpe?g|ico|webp|gif|woff2?)$")
+SCRATCH = re.compile(r"(^|/)scratch/")
 SECRET = re.compile(
     r"""(?i)-----BEGIN [A-Z ]*PRIVATE KEY|\bghp_\w{20,}|\bsk-\w{20,}"""
     r"""|\b(api[_-]?key|secret|password|passwd|token)\s*[:=]\s*['"][^'"\s]{8,}['"]"""
@@ -55,9 +61,22 @@ TRIVIAL = re.compile(
     r"^(import |from \S+ import |#|//|/?\*|\"\"\"|'''|else\b|try\b|finally\b|pass$|return;?$|break|continue)"
 )
 WINDOW = 6  # meaningful lines in a row that count as a copy
-# Assistant habits a linter can see: swallowed or blind excepts, re-raise-only try, commented-out code, needless pass,
-# assign-then-return, nested ifs, unused imports and variables, too complex, too many parameters.
-HABITS = "F401,F841,BLE001,S110,S112,TRY203,ERA001,PIE790,RET504,SIM102,C901,PLR0913"
+# Assistant habits a linter can see, each with the CODING_RULES.md rule it enforces (rule 23: no check without a rule).
+HABITS = {
+    "BLE001": 11,
+    "S110": 11,
+    "S112": 11,
+    "TRY203": 11,  # blind, swallowed or re-raise-only excepts
+    "ERA001": 12,  # commented-out code
+    "PIE790": 13,
+    "RET504": 13,
+    "SIM102": 13,
+    "C901": 13,
+    "PLR0913": 13,  # needless pass, assign-then-return,
+    # nested ifs, too complex, too many parameters
+    "F401": 18,
+    "F841": 18,  # unused imports and variables
+}
 SIZE_STEPS = ((0, 35), (15, 30), (40, 22), (80, 12), (150, 5))
 
 
@@ -224,7 +243,7 @@ def habits(tree):
             ".",
             "--isolated",
             "--select",
-            HABITS,
+            ",".join(HABITS),
             "--output-format",
             "concise",
             "--exit-zero",
@@ -233,6 +252,18 @@ def habits(tree):
         cwd=tree,
     )
     return Counter(m.groups() for m in (re.match(r"(.+?):\d+:\d+: (\w+\d+)", s) for s in out.splitlines()) if m)
+
+
+def is_source(path, extra):
+    """Rule 15: only source and its docs are committed. scratch/ never is."""
+    if SCRATCH.search(path):
+        return False
+    return bool(
+        Path(path).suffix.lower() in SOURCE_EXT
+        or SOURCE_NAME.search(path)
+        or ASSET.search(path)
+        or any(fnmatch.fnmatch(path, g) for g in extra)
+    )
 
 
 def size_points(net):
@@ -248,13 +279,10 @@ def check(repo, base, head):
         extract(repo, base, bdir)
         extract(repo, head, hdir)
         added = added_lines(repo, base, head)
+        extra = [g.strip() for g in (read(hdir / ".lean-source") or "").splitlines() if g.strip() and g[0] != "#"]
         for status, old, new in changes(repo, base, head):
-            if status in "ARC" and (
-                Path(new).suffix.lower() in GENERATED
-                or PROBE.search(new)
-                or (new.endswith(".json") and not JSON_OK.search(new) and not TEST.search(new))
-            ):
-                gate.append("committed output or probe: %s" % new)
+            if status in "ARC" and not is_source(new, extra):
+                gate.append("not source (rule 15): %s; move it out, gitignore it, or list it in .lean-source" % new)
             k = kind(new)
             a = "" if status == "A" else read(bdir / old)
             b = "" if status == "D" else read(hdir / new)
@@ -270,7 +298,7 @@ def check(repo, base, head):
                 if status == "A":
                     new_modules.append(new)
         for path, rows in added.items():
-            gate += ["possible secret: %s:%d" % (path, n) for n, t in rows.items() if SECRET.search(t)]
+            gate += ["possible secret (rule 17): %s:%d" % (path, n) for n, t in rows.items() if SECRET.search(t)]
         tracked = git(repo, "ls-tree", "-r", "--name-only", head).splitlines()
         found_copies = copies(hdir, [f for f in tracked if kind(f) == "product"], added)
         dead_before, dead_after = dead_code(bdir), dead_code(hdir)
@@ -281,7 +309,7 @@ def check(repo, base, head):
     n_new = sum(len(v) for v in new_concepts.values())
     dead = None if dead_after is None else sorted((dead_after - dead_before).elements())
     sure = Counter(d for d in dead or [] if int(re.search(r"(\d+)% confidence", d[1]).group(1)) >= 90)
-    gate += ["new dead code: %s: %s%s" % (*d, " (x%d)" % n if n > 1 else "") for d, n in sure.items()]
+    gate += ["new dead code (rule 18): %s: %s%s" % (*d, " (x%d)" % n if n > 1 else "") for d, n in sure.items()]
     add, rem = lines["product"]
     reach = 15 if touched <= 2 else 9 if touched <= 4 else 3
     return {
@@ -298,7 +326,9 @@ def check(repo, base, head):
             "confirm": True,
             "copies": [dict(zip(("file", "start", "end", "copy_of", "line"), c)) for c in found_copies],
         },
-        "habits": None if lint_after is None else ["%s: %s" % k for k in sorted((lint_after - lint_before).elements())],
+        "habits": None
+        if lint_after is None
+        else ["%s: %s (rule %d)" % (*k, HABITS[k[1]]) for k in sorted((lint_after - lint_before).elements())],
         "possible_leftovers": None if dead is None else ["%s: %s" % d for d in sorted(set(dead) - set(sure))],
         "docs": "%+d" % (lines["docs"][0] - lines["docs"][1]),
         "not_measured": sorted(
@@ -334,7 +364,7 @@ def report(r):
     out += ["", "Measured"] + ["  %-16s %2d/%-2d  %s" % (name, p["points"], p["of"], why) for name, p, why in rows]
     out += ["    copy: %(file)s:%(start)d-%(end)d = %(copy_of)s:%(line)d" % c for c in copies_]
     if r["habits"]:
-        out += ["", "New assistant habits (ruff %s)" % HABITS] + ["  - " + s for s in r["habits"]]
+        out += ["", "New assistant habits (ruff)"] + ["  - " + s for s in r["habits"]]
     if r["possible_leftovers"]:
         out += ["", "Possible leftovers (vulture, below 90%; grader confirms)"]
         out += ["  - " + s for s in r["possible_leftovers"]]

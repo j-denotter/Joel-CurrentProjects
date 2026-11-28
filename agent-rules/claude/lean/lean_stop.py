@@ -37,18 +37,20 @@ def base_ref(cwd):
 def reasons(r):
     out = list(r["gate4"]["failures"])
     out += [
-        "copies %(copy_of)s:%(line)d at %(file)s:%(start)d-%(end)d; use the original" % c
+        "copies %(copy_of)s:%(line)d at %(file)s:%(start)d-%(end)d; use the original (rule 2)" % c
         for c in r["one_owner"]["copies"]
     ]
     if r["size"]["net"] > GROWTH_LIMIT:
-        out.append("net %+d product lines; find a smaller way or say why each part is needed" % r["size"]["net"])
+        out.append(
+            "net %+d product lines; find a smaller way or say why each part is needed (rule 19)" % r["size"]["net"]
+        )
     new = ["%s %s" % (k, n) for k, names in r["reach"]["new"].items() for n in names]
     if new:
-        out.append("new: %s; each costs 5 reach points, so keep only what the spec needs" % ", ".join(new))
+        out.append("new: %s; each costs 5 reach points, so keep only what the spec needs (rule 9)" % ", ".join(new))
     if r["habits"]:
         out.append("habits to remove (ruff code per line, see the lean-code skill): %s" % "; ".join(r["habits"]))
     if r["possible_leftovers"]:
-        out.append("possibly unused now: %s" % "; ".join(r["possible_leftovers"]))
+        out.append("possibly unused now (rule 18): %s" % "; ".join(r["possible_leftovers"]))
     return out
 
 
