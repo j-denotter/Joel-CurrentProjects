@@ -32,9 +32,9 @@ CODE = {".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".ps1", ".css", ".h
 PRETTIER = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".css", ".html"}
 TEST = re.compile(r"(^|/)(tests?|__tests__|e2e)/|(^|/)test_[^/]*$|_test\.\w+$|\.(test|spec)\.\w+$")
 SKIP = re.compile(r"(^|/)(node_modules|dist|build|vendor)/|\.min\.\w+$")
-GENERATED = {".csv", ".xlsx", ".xls", ".docx", ".jsonl", ".log", ".db", ".sqlite", ".zip"}
+GENERATED = {".pyc", ".pyo", ".csv", ".xlsx", ".xls", ".docx", ".jsonl", ".log", ".db", ".sqlite", ".zip"}
 JSON_OK = re.compile(r"(^|/)(package(-lock)?|tsconfig[^/]*|jsconfig|manifest|[^/]*\.schema)\.json$")
-PROBE = re.compile(r"(^|/)(scratch|evidence)/|(^|/)probe_[^/]*$|_(state|results?|dump)\.json$")
+PROBE = re.compile(r"(^|/)(scratch|evidence|__pycache__)/|(^|/)probe_[^/]*$|_(state|results?|dump)\.json$")
 SECRET = re.compile(
     r"""(?i)-----BEGIN [A-Z ]*PRIVATE KEY|\bghp_\w{20,}|\bsk-\w{20,}"""
     r"""|\b(api[_-]?key|secret|password|passwd|token)\s*[:=]\s*['"][^'"\s]{8,}['"]"""
